@@ -1,0 +1,534 @@
+{% extends "base.html" %}
+
+{% block title %}Graph — Knowledge Base{% endblock %}
+
+{% block styles %}
+  /* ── Two-column layout ── */
+  .kb-main { padding-bottom: 0; }
+
+  #graph-layout {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    gap: 0.75rem;
+    height: calc(100vh - 52px - 2rem);
+    min-height: 500px;
+  }
+
+  /* ── File sidebar ── */
+  #file-sidebar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #file-sidebar-header {
+    padding: 0.55rem 0.75rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #file-list {
+    overflow-y: auto;
+    flex: 1;
+  }
+  .file-group-header {
+    padding: 0.35rem 0.75rem 0.2rem;
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+  }
+  .file-item {
+    display: block;
+    padding: 0.3rem 0.75rem;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-decoration: none;
+    transition: background 0.1s, color 0.1s;
+  }
+  .file-item:last-child { border-bottom: none; }
+  .file-item:hover { background: var(--border); color: var(--text); text-decoration: none; }
+  #file-filter {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.35rem 0.65rem;
+    font-size: 0.8rem;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    outline: none;
+    flex-shrink: 0;
+  }
+  #file-filter::placeholder { color: var(--text-muted); }
+  #file-filter:focus { background: var(--bg); }
+
+  /* ── Right column ── */
+  #graph-right {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-height: 0;
+  }
+
+  #graph-container {
+    flex: 1;
+    min-height: 300px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    position: relative;
+  }
+  #graph-container svg { width: 100%; height: 100%; cursor: grab; }
+  #graph-container svg:active { cursor: grabbing; }
+  #fit-btn {
+    position: absolute; bottom: 10px; right: 10px; z-index: 10;
+    background: var(--bg-secondary); border: 1px solid var(--border);
+    color: var(--text-muted); border-radius: 6px; padding: 5px 9px;
+    font-size: 0.75rem; cursor: pointer; line-height: 1;
+  }
+  #fit-btn:hover { background: var(--border); color: var(--text); }
+
+  #graph-legend {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+  .legend-item { display: flex; align-items: center; gap: 0.4rem; margin: 2px 0; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+  .graph-tooltip {
+    position: fixed;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.8rem;
+    color: var(--text);
+    pointer-events: none;
+    z-index: 300;
+    max-width: 220px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+  }
+  .graph-tooltip strong { display: block; margin-bottom: 2px; }
+
+  /* ── KB Q&A panel ── */
+  #qa-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  #qa-panel summary {
+    padding: 0.65rem 1rem;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.875rem;
+    color: var(--text);
+    user-select: none;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  #qa-panel summary::-webkit-details-marker { display: none; }
+  #qa-panel summary::before { content: '▶'; font-size: 0.7rem; color: var(--text-muted); transition: transform 0.2s; }
+  #qa-panel[open] summary::before { transform: rotate(90deg); }
+  #qa-panel summary:hover { background: var(--border); }
+
+  #qa-body { padding: 0.75rem 1rem 1rem; }
+  #qa-row { display: flex; gap: 0.5rem; }
+  #qa-input {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: var(--text);
+    padding: 0.4rem 0.75rem;
+    font-size: 0.875rem;
+    outline: none;
+  }
+  #qa-input:focus { border-color: var(--primary); }
+  #qa-input::placeholder { color: var(--text-muted); }
+
+  #qa-result { margin-top: 0.75rem; display: none; }
+  #qa-answer {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 0.75rem;
+    font-size: 0.875rem;
+    white-space: pre-wrap;
+    color: var(--text);
+  }
+  #qa-sources { margin-top: 0.5rem; font-size: 0.8rem; color: var(--text-muted); }
+  #qa-sources a { color: var(--primary); }
+{% endblock %}
+
+{% block content %}
+<div class="kb-main">
+  <div id="graph-layout">
+
+    <!-- Left: file list -->
+    <div id="file-sidebar">
+      <div id="file-sidebar-header">
+        <span>Files</span>
+        <div style="display:flex;gap:0.6rem;align-items:center">
+          <span id="file-count" style="font-weight:400"></span>
+          <a href="/stats" style="font-size:0.65rem;color:var(--text-muted);text-decoration:none" title="KB statistics">stats</a>
+        </div>
+      </div>
+      <input id="file-filter" type="text" placeholder="Filter files… (f)" autocomplete="off">
+      <div id="file-list"></div>
+    </div>
+
+    <!-- Right: Q&A + graph -->
+    <div id="graph-right">
+      <details id="qa-panel">
+        <summary>Ask your KB <span style="font-size:0.7rem;font-weight:400;color:var(--text-muted);margin-left:0.4rem">(a)</span></summary>
+        <div id="qa-body">
+          <div id="qa-row">
+            <input id="qa-input" type="text" placeholder="Ask a question about this knowledge base…">
+            <button id="qa-submit" class="btn btn-primary btn-sm">Ask</button>
+          </div>
+          <div id="qa-result">
+            <div id="qa-answer"></div>
+            <div id="qa-sources"></div>
+          </div>
+        </div>
+      </details>
+
+      <div id="graph-container">
+        <button id="fit-btn" title="Fit graph to view">⊡ Fit</button>
+        <div id="graph-legend">
+          <div class="legend-item"><span class="legend-dot" style="background:#3b82f6"></span> top-level</div>
+          <div class="legend-item"><span class="legend-dot" style="background:#f59e0b"></span> projects/</div>
+          <div class="legend-item"><span class="legend-dot" style="background:#22c55e"></span> resources/</div>
+          <div style="margin-top:4px; font-size:0.7rem;">Click node → page · Scroll → zoom · Drag → pan</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="graph-tooltip" id="tooltip" style="display:none"></div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js" crossorigin="anonymous"></script>
+<script>
+  const GRAPH_CFG = {{ graph_config | tojson }};
+
+  function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  // ── File sidebar ─────────────────────────────────────────────────────────
+  let _allFiles = [];
+
+  function renderFileList(filter) {
+    const container = document.getElementById('file-list');
+    const q = (filter || '').toLowerCase().trim();
+    const files = q ? _allFiles.filter(f => f.path.toLowerCase().includes(q) || f.title.toLowerCase().includes(q)) : _allFiles;
+
+    document.getElementById('file-count').textContent = files.length;
+
+    if (!files.length) {
+      container.innerHTML = '<div style="padding:0.75rem;font-size:0.8rem;color:var(--text-muted)">No files found.</div>';
+      return;
+    }
+
+    const groups = {};
+    for (const f of files) {
+      const parts = f.path.split('/');
+      const group = parts.length > 1 ? parts[0] : '';
+      if (!groups[group]) groups[group] = [];
+      groups[group].push(f);
+    }
+
+    const ORDER = ['', 'projects', 'resources'];
+    const LABELS = { '': 'Files', projects: 'Projects', resources: 'Resources' };
+    const extra = Object.keys(groups).filter(g => !ORDER.includes(g));
+    const groupOrder = [...ORDER, ...extra].filter(g => groups[g]);
+    const multiGroup = groupOrder.length > 1;
+
+    let html = '';
+    for (const group of groupOrder) {
+      if (multiGroup) {
+        html += `<div class="file-group-header">${escHtml(LABELS[group] || group)}</div>`;
+      }
+      for (const f of files.filter(f2 => (f2.path.split('/').length > 1 ? f2.path.split('/')[0] : '') === group)) {
+        html += `<a class="file-item" href="/page/${escHtml(f.path)}" title="${escHtml(f.path)}">${escHtml(f.title)}</a>`;
+      }
+    }
+    container.innerHTML = html;
+  }
+
+  async function loadFileList() {
+    const container = document.getElementById('file-list');
+    try {
+      const res = await fetch('/api/files');
+      const data = await res.json();
+      const files = data.files || [];
+
+      const sortKey = s => s.title.replace(/^(the|a|an)\s+/i, '').toLowerCase();
+      files.sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+      _allFiles = files;
+
+      renderFileList('');
+
+      document.getElementById('file-filter').addEventListener('input', e => {
+        renderFileList(e.target.value);
+      });
+    } catch (_) {
+      container.innerHTML = '<div style="padding:0.75rem;font-size:0.8rem;color:var(--error)">Failed to load files.</div>';
+    }
+  }
+
+  // ── D3 graph ──────────────────────────────────────────────────────────────
+  async function renderGraph() {
+    let data;
+    try {
+      const res = await fetch('/api/graph');
+      data = await res.json();
+    } catch (e) {
+      document.getElementById('graph-container').innerHTML =
+        '<div style="padding:2rem;color:var(--error)">Failed to load graph data.</div>';
+      return;
+    }
+
+    if (!data.nodes.length) {
+      document.getElementById('graph-container').innerHTML =
+        '<div style="padding:2rem;color:var(--text-muted)">No KB files found. Add .md files to kb/ and reindex.</div>';
+      return;
+    }
+
+    const container = document.getElementById('graph-container');
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    const tooltip = document.getElementById('tooltip');
+
+    const svg = d3.select('#graph-container').append('svg')
+      .attr('width', width)
+      .attr('height', height);
+
+    const zoom = d3.zoom()
+      .scaleExtent([0.1, 6])
+      .on('zoom', e => g.attr('transform', e.transform));
+
+    function fitGraph() {
+      const nodes = data.nodes;
+      if (!nodes.length) return;
+      const pad = 48;
+      const minX = Math.min(...nodes.map(d => d.x)) - pad;
+      const maxX = Math.max(...nodes.map(d => d.x)) + pad;
+      const minY = Math.min(...nodes.map(d => d.y)) - pad;
+      const maxY = Math.max(...nodes.map(d => d.y)) + pad;
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+      const scale = Math.max(Math.min(width / (maxX - minX), height / (maxY - minY), 2), 0.4);
+      const tx = width / 2 - cx * scale;
+      const ty = height / 2 - cy * scale;
+      svg.transition().duration(500)
+        .call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
+    }
+
+    svg.call(zoom)
+       .on('dblclick.zoom', () => fitGraph());
+
+    document.getElementById('fit-btn').addEventListener('click', fitGraph);
+
+    const g = svg.append('g');
+
+    const sim = d3.forceSimulation(data.nodes)
+      .force('link', d3.forceLink(data.edges).id(d => d.id)
+        .distance(GRAPH_CFG.link_distance ?? 80))
+      .force('charge', d3.forceManyBody()
+        .strength(GRAPH_CFG.charge_strength ?? -120))
+      .force('center', d3.forceCenter(width / 2, height / 2))
+      .force('collision', d3.forceCollide().radius(d => (d.size || 6) + 4));
+
+    const link = g.append('g').attr('class', 'links')
+      .selectAll('line')
+      .data(data.edges)
+      .join('line')
+      .attr('stroke', 'var(--border)')
+      .attr('stroke-width', 1.5)
+      .attr('stroke-opacity', 0.7);
+
+    const node = g.append('g').attr('class', 'nodes')
+      .selectAll('g')
+      .data(data.nodes)
+      .join('g')
+      .style('cursor', 'pointer')
+      .call(drag(sim))
+      .on('click', (event, d) => { window.location.href = '/page/' + d.id; })
+      .on('mousemove', (event, d) => {
+        tooltip.innerHTML = `<strong>${escHtml(d.title)}</strong>${escHtml(d.id)}`;
+        tooltip.style.display = 'block';
+        tooltip.style.left = (event.clientX + 12) + 'px';
+        tooltip.style.top = (event.clientY - 8) + 'px';
+        const adj = new Set([d.id]);
+        data.edges.forEach(e => {
+          const s = e.source.id ?? e.source;
+          const t = e.target.id ?? e.target;
+          if (s === d.id) adj.add(t);
+          if (t === d.id) adj.add(s);
+        });
+        node.select('circle').attr('fill-opacity', n => adj.has(n.id) ? 0.95 : 0.12);
+        link.attr('stroke-opacity', e => {
+          const s = e.source.id ?? e.source;
+          const t = e.target.id ?? e.target;
+          return (s === d.id || t === d.id) ? 0.9 : 0.05;
+        });
+      })
+      .on('mouseleave', () => {
+        tooltip.style.display = 'none';
+        node.select('circle').attr('fill-opacity', 0.85);
+        link.attr('stroke-opacity', 0.7);
+      });
+
+    node.append('circle')
+      .attr('r', d => d.size || 6)
+      .attr('fill', d => d.color || 'var(--primary)')
+      .attr('stroke', 'var(--bg)')
+      .attr('stroke-width', 1.5)
+      .attr('fill-opacity', 0.85);
+
+    node.filter(d => (d.size || 6) >= 9).append('text')
+      .text(d => d.title.length > 18 ? d.title.slice(0, 16) + '…' : d.title)
+      .attr('x', d => (d.size || 6) + 3)
+      .attr('y', '0.35em')
+      .attr('fill', 'var(--text-muted)')
+      .style('font-size', '10px')
+      .style('pointer-events', 'none');
+
+    sim.on('tick', () => {
+      link
+        .attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+        .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+      node.attr('transform', d => `translate(${d.x ?? 0},${d.y ?? 0})`);
+    });
+
+    link.on('click', (event, d) => {
+      event.stopPropagation();
+      node.select('circle').attr('fill-opacity', n =>
+        (n.id === d.source.id || n.id === d.target.id) ? 1 : 0.3);
+    });
+    svg.on('click', () => {
+      node.select('circle').attr('fill-opacity', 0.85);
+      link.attr('stroke-opacity', 0.7);
+    });
+  }
+
+  function drag(simulation) {
+    return d3.drag()
+      .on('start', (event, d) => {
+        if (!event.active) simulation.alphaTarget(0.3).restart();
+        d.fx = d.x; d.fy = d.y;
+      })
+      .on('drag', (event, d) => { d.fx = event.x; d.fy = event.y; })
+      .on('end', (event, d) => {
+        if (!event.active) simulation.alphaTarget(0);
+        d.fx = null; d.fy = null;
+      });
+  }
+
+  // ── KB Q&A ────────────────────────────────────────────────────────────────
+  document.getElementById('qa-submit').addEventListener('click', askKB);
+  document.getElementById('qa-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') askKB();
+  });
+
+  async function askKB() {
+    const question = document.getElementById('qa-input').value.trim();
+    if (!question) return;
+
+    const btn = document.getElementById('qa-submit');
+    const resultDiv = document.getElementById('qa-result');
+    btn.disabled = true;
+    btn.textContent = '…';
+    resultDiv.style.display = 'none';
+
+    try {
+      const res = await fetch('/api/ask', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({question}),
+      });
+      const data = await res.json();
+      document.getElementById('qa-answer').textContent = data.answer || '(no answer)';
+      document.getElementById('qa-sources').innerHTML = (data.sources || []).map((s, i) => {
+        const label = s.heading ? `${s.file} › ${s.heading}` : s.file;
+        return `<a href="/page/${s.file}">[${i+1}] ${escHtml(label)}</a> (${s.score.toFixed(3)})`;
+      }).join(' &nbsp; ');
+      resultDiv.style.display = 'block';
+    } catch (_) {
+      document.getElementById('qa-answer').textContent = 'Request failed. Is the LLM endpoint running?';
+      document.getElementById('qa-sources').innerHTML = '';
+      resultDiv.style.display = 'block';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Ask';
+    }
+  }
+
+  function loadRecentPages() {
+    try {
+      const recent = JSON.parse(localStorage.getItem('kb-recent-{{ instance_id }}') || '[]');
+      if (!recent.length) return;
+      const container = document.getElementById('file-list');
+      let html = '<div class="file-group-header">Recent</div>';
+      for (const r of recent) {
+        html += `<a class="file-item" href="/page/${escHtml(r.path)}" title="${escHtml(r.path)}">${escHtml(r.title)}</a>`;
+      }
+      container.insertAdjacentHTML('afterbegin', html);
+    } catch (_) {}
+  }
+
+  // ── Keyboard shortcuts ────────────────────────────────────────────────────
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.key === 'a') {
+      e.preventDefault();
+      const panel = document.getElementById('qa-panel');
+      if (!panel.open) panel.open = true;
+      document.getElementById('qa-input').focus();
+    } else if (e.key === 'f') {
+      e.preventDefault();
+      document.getElementById('file-filter').focus();
+    }
+  });
+
+  loadFileList().then(loadRecentPages);
+  renderGraph();
+</script>
+{% endblock %}

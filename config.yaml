@@ -1,0 +1,53 @@
+# Configuration for the markdown knowledgebase semantic search tool
+
+# Root directory containing the markdown knowledge base (relative to this file)
+kb_root: ./kb
+
+# Where the ChromaDB persistent index is stored
+index_dir: ./.kb-index
+
+# Embedding model (served via fastembed, CPU/ONNX, no torch).
+# Two practical options:
+#   BAAI/bge-small-en-v1.5  — ~130MB download, good quality, fast on any hardware
+#   BAAI/bge-large-en-v1.5  — ~1.3GB download, best quality, fast with GPU (slow CPU-only)
+# Changing this requires deleting .kb-index/ and running a full rebuild
+# (tools/index, then tools/connections).
+#
+# Incremental reindex cost: when a file changes, the entire file is re-chunked
+# and re-embedded — not just the edited sections. On CPU-only hardware, the large
+# model makes every routine edit expensive. Prefer bge-small unless search quality
+# is a confirmed bottleneck.
+embedding_model: BAAI/bge-small-en-v1.5
+
+# Chunking
+# Sections are split on H1 (#), H2 (##) and H3 (###) headings.
+# Any section exceeding max_tokens is further split with overlap.
+max_tokens: 450
+overlap_tokens: 50
+
+# Default number of results returned per query
+top_k: 5
+
+# File discovery — both params are optional.
+# file_patterns: glob patterns (relative to kb_root) for files to include.
+#   Defaults to ["**/*.md"] (all markdown files recursively).
+#   Use to restrict indexing to specific files or directories.
+# skip_files: filenames or relative paths to exclude; fnmatch wildcards accepted.
+#   Use for navigation/meta files that cause false-positive search hits.
+# file_patterns:
+#   - "**/*.md"
+# skip_files:
+#   - reading-order.md
+#   - cheatsheet.md
+
+# Follow symlinks when traversing kb/ for .md files.
+# Enable if you symlink an external directory into kb/.
+follow_symlinks: false
+
+# Connections — controls graph edges built by tools/connections.
+# connections_top_n: max edges per file stored in connections.db (like the
+#   old "See Also" 2-4 limit — keeps the graph readable; raise for denser graphs).
+# connections_min_score: cosine similarity floor; edges below this are dropped
+#   regardless of top_n. 0.5 is a reasonable starting point for most KBs.
+connections_top_n: 5
+connections_min_score: 0.5
